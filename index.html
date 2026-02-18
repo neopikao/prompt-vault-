@@ -1,0 +1,2186 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prompt Vault</title>
+    <!-- 
+    【検証手順】
+    1. プロンプトを新規作成する → Consoleに「SAVE TRIGGER」が表示され、モーダルがスムーズに閉じるか確認
+    2. リロードする → データが残っているか確認
+    3. ヘッダーの「バックアップ」ボタンを押し、「クリップボードにコピー」を実行
+    4. 「全データを削除（テスト用）」などでデータを消した後、「復元」ボタンからデータを戻せるか確認
+    -->
+    <style>
+        :root {
+            /* Dark Mode (Default) */
+            --bg-color: #1a1a2e;
+            --card-bg: #16213e;
+            --accent-color: #0f3460;
+            --highlight-color: #e94560;
+            --text-color: #e0e0e0;
+            --text-muted: #a0a0a0;
+            --border-color: #2a2a4e;
+            --input-bg: rgba(0, 0, 0, 0.2);
+            --modal-overlay: rgba(0, 0, 0, 0.7);
+            --sidebar-width: 260px;
+            --header-height: 60px;
+            --success-color: #4CAF50;
+            --shadow-sm: 0 4px 6px rgba(0, 0, 0, 0.3);
+            --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Light Mode Variables */
+        body.light-mode {
+            --bg-color: #f0f0f5;
+            --card-bg: #ffffff;
+            --accent-color: #3a6ea5;
+            --highlight-color: #e94560;
+            --text-color: #2d2d2d;
+            --text-muted: #666666;
+            --border-color: #d1d1e0;
+            --input-bg: #f9f9f9;
+            --modal-overlay: rgba(0, 0, 0, 0.4);
+            --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.1);
+            --shadow-lg: 0 8px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            overscroll-behavior-y: none; 
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        body.modal-open {
+            overflow: hidden;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        @keyframes slideUpFade {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes modalIn {
+            from { opacity: 0; transform: translateY(20px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        @keyframes modalOut {
+            from { opacity: 1; transform: translateY(0) scale(1); }
+            to { opacity: 0; transform: translateY(20px) scale(0.95); }
+        }
+
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Helper Classes */
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            font-weight: 500;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            justify-content: center;
+            user-select: none;
+        }
+        .btn-primary {
+            background-color: var(--highlight-color);
+            color: #fff;
+        }
+        .btn-primary:hover {
+            filter: brightness(1.1);
+            transform: translateY(-1px);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+        .btn-secondary {
+            background-color: var(--accent-color);
+            color: #fff;
+        }
+        .btn-secondary:hover {
+            filter: brightness(1.1);
+        }
+        .btn-danger {
+            background-color: #d32f2f;
+            color: white;
+        }
+        .btn-danger:hover {
+            background-color: #b71c1c;
+        }
+        .btn-icon {
+            background: none;
+            color: var(--text-muted);
+            padding: 8px;
+            font-size: 18px;
+            border-radius: 50%;
+        }
+        .btn-icon:hover {
+            color: var(--text-color);
+            background-color: rgba(128, 128, 128, 0.1);
+        }
+
+        /* Header */
+        header {
+            height: var(--header-height);
+            background-color: var(--card-bg);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            z-index: 10;
+            flex-shrink: 0;
+            transition: background-color 0.3s, border-color 0.3s;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .app-title {
+            font-size: 1.2rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .hamburger {
+            display: none;
+            background: none;
+            border: none;
+            color: var(--text-color);
+            font-size: 24px;
+            cursor: pointer;
+            padding: 5px;
+        }
+
+        .btn-svg {
+            width: 18px;
+            height: 18px;
+            fill: currentColor;
+        }
+
+        /* Main Layout */
+        .container {
+            display: flex;
+            flex: 1;
+            height: calc(100vh - var(--header-height));
+            position: relative;
+            overflow: hidden; 
+        }
+
+        /* Sidebar */
+        #sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--bg-color);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            padding: 20px 0;
+            overflow-y: auto;
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s;
+            flex-shrink: 0;
+        }
+
+        .sidebar-stats {
+            padding: 0 20px 15px 20px;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .sidebar-header {
+            padding: 10px 20px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+
+        .category-list {
+            list-style: none;
+            flex: 1;
+        }
+
+        .category-item {
+            padding: 12px 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: background 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .category-item:hover {
+            background-color: rgba(128, 128, 128, 0.05);
+        }
+
+        .category-item.active {
+            background-color: var(--card-bg);
+            color: var(--highlight-color);
+        }
+        
+        .category-item.active::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background-color: var(--highlight-color);
+            animation: slideInRight 0.2s ease-out;
+            transform-origin: left;
+        }
+
+        .category-content {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex: 1;
+        }
+
+        .color-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 2px rgba(0,0,0,0.2);
+        }
+        
+        .category-count {
+            background-color: rgba(128, 128, 128, 0.2);
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 10px;
+            margin-right: 5px;
+        }
+
+        .category-actions {
+            display: none;
+            gap: 5px;
+        }
+
+        .category-item:hover .category-actions {
+            display: flex;
+        }
+
+        .add-category-btn-area {
+            padding: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .add-category-btn {
+            width: 100%;
+            padding: 12px;
+            background: transparent;
+            border: 1px dashed var(--text-muted);
+            color: var(--text-muted);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .add-category-btn:hover {
+            border-color: var(--highlight-color);
+            color: var(--highlight-color);
+            background-color: rgba(233, 69, 96, 0.05);
+        }
+
+        /* Main Content */
+        #main-area {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background-color: rgba(0,0,0,0.02);
+            display: flex;
+            flex-direction: column;
+            scroll-behavior: smooth;
+        }
+
+        /* Search & Sort Controls */
+        .controls-area {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .search-wrapper {
+            flex: 1;
+            position: relative;
+            min-width: 200px;
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-muted);
+            width: 18px;
+            height: 18px;
+            pointer-events: none;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 12px 35px 12px 40px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-color);
+            font-size: 0.95rem;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .search-input:focus {
+            outline: none;
+            border-color: var(--highlight-color);
+            box-shadow: 0 0 0 2px rgba(233, 69, 96, 0.2);
+        }
+        
+        .search-clear {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            cursor: pointer;
+            font-size: 18px;
+            display: none;
+            padding: 5px;
+        }
+
+        .sort-select {
+            padding: 10px 15px;
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-color);
+            font-size: 0.95rem;
+            cursor: pointer;
+            outline: none;
+            min-width: 180px;
+            transition: border-color 0.2s;
+        }
+        
+        .sort-select:focus {
+            border-color: var(--highlight-color);
+        }
+
+        .result-info {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 15px;
+            padding-left: 5px;
+            height: 20px; 
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Bulk Action Bar */
+        .bulk-actions-bar {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background-color: var(--card-bg);
+            border: 1px solid var(--highlight-color);
+            box-shadow: 0 5px 20px rgba(0,0,0,0.3);
+            padding: 10px 20px;
+            border-radius: 30px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            z-index: 900;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            width: 90%;
+            max-width: 600px;
+            color: var(--text-color);
+        }
+
+        .bulk-actions-bar.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .bulk-count {
+            font-weight: bold;
+            color: var(--highlight-color);
+            margin-right: auto;
+        }
+
+        /* Grid & Cards */
+        .prompt-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 20px;
+            padding-bottom: 80px;
+        }
+
+        .prompt-card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: var(--shadow-sm);
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s, border-color 0.2s;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            border: 2px solid transparent;
+            position: relative;
+            overflow: hidden;
+            animation: slideUpFade 0.5s ease-out backwards;
+            user-select: none;
+        }
+
+        .prompt-card:hover {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-lg);
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        
+        body.light-mode .prompt-card:hover {
+            border-color: rgba(0, 0, 0, 0.1);
+        }
+
+        .prompt-card.selected {
+            border-color: var(--highlight-color);
+            background-color: rgba(233, 69, 96, 0.05);
+        }
+
+        /* Checkbox for bulk select */
+        .card-checkbox {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 2px solid var(--text-muted);
+            background-color: var(--card-bg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.2s, background-color 0.2s, border-color 0.2s;
+            z-index: 2;
+        }
+        
+        .prompt-card:hover .card-checkbox,
+        .prompt-card.selection-mode .card-checkbox,
+        .prompt-card.selected .card-checkbox {
+            opacity: 1;
+        }
+
+        .prompt-card.selected .card-checkbox {
+            background-color: var(--highlight-color);
+            border-color: var(--highlight-color);
+        }
+
+        .card-checkbox::after {
+            content: '✓';
+            color: white;
+            font-size: 14px;
+            display: none;
+        }
+
+        .prompt-card.selected .card-checkbox::after {
+            display: block;
+        }
+
+        /* Swipe Actions Background */
+        .swipe-bg-left {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background-color: #d32f2f;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            padding-right: 20px;
+            color: white;
+            font-weight: bold;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .swipe-bg-right {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            right: 0;
+            width: 100%;
+            background-color: var(--success-color);
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            padding-left: 20px;
+            color: white;
+            font-weight: bold;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .card-inner {
+            z-index: 1;
+            background-color: var(--card-bg);
+            transition: transform 0.1s linear;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            height: 100%;
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding-right: 20px;
+        }
+
+        .card-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--text-color);
+            margin-bottom: 5px;
+        }
+
+        .card-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+
+        .tag {
+            font-size: 0.75rem;
+            padding: 2px 8px;
+            border-radius: 12px;
+            background-color: rgba(128, 128, 128, 0.1);
+            color: var(--text-color);
+            border: 1px solid rgba(128, 128, 128, 0.2);
+        }
+
+        .card-preview {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+            flex: 1;
+            word-break: break-all;
+        }
+
+        .card-footer {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-align: right;
+            margin-top: auto;
+        }
+
+        /* Empty State */
+        .empty-state {
+            grid-column: 1 / -1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px 20px;
+            color: var(--text-muted);
+            text-align: center;
+            animation: fadeIn 0.5s ease;
+        }
+        
+        .empty-icon {
+            width: 80px;
+            height: 80px;
+            margin-bottom: 20px;
+            opacity: 0.5;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--modal-overlay);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        
+        .modal.show {
+            display: flex;
+            opacity: 1;
+        }
+        
+        .modal.closing {
+            opacity: 0;
+        }
+
+        .modal-content {
+            background-color: var(--card-bg);
+            padding: 25px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+            position: relative;
+            box-shadow: var(--shadow-lg);
+            transform: translateY(20px) scale(0.95);
+        }
+        
+        .modal.show .modal-content {
+            animation: modalIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .modal.closing .modal-content {
+            animation: modalOut 0.2s ease-in forwards;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-title {
+            font-size: 1.3rem;
+            font-weight: bold;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+        }
+
+        .form-input, .form-textarea {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--input-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-color);
+            font-size: 1rem;
+            transition: border-color 0.2s;
+        }
+        
+        .form-input:focus, .form-textarea:focus {
+            outline: none;
+            border-color: var(--highlight-color);
+        }
+
+        .form-textarea {
+            resize: vertical;
+            min-height: 100px;
+        }
+
+        #promptBody {
+            min-height: 200px;
+            font-family: monospace;
+            line-height: 1.5;
+        }
+
+        .category-checkbox-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            padding: 6px 12px;
+            background: rgba(128, 128, 128, 0.1);
+            border-radius: 20px;
+            user-select: none;
+            transition: all 0.2s;
+        }
+        
+        .checkbox-label input {
+            display: none;
+        }
+
+        .checkbox-label span {
+            transition: color 0.2s;
+        }
+
+        .checkbox-label:has(input:checked) {
+            box-shadow: 0 0 0 2px var(--highlight-color);
+        }
+
+        .modal-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .modal-footer-left {
+            margin-right: auto;
+        }
+
+        /* Import Drop Zone */
+        .drop-zone {
+            width: 100%;
+            padding: 40px;
+            border: 2px dashed var(--border-color);
+            border-radius: 12px;
+            text-align: center;
+            color: var(--text-muted);
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 15px;
+            background-color: rgba(128, 128, 128, 0.05);
+        }
+
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--highlight-color);
+            background-color: rgba(233, 69, 96, 0.05);
+            color: var(--text-color);
+            transform: scale(1.02);
+        }
+
+        .radio-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .radio-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+        }
+
+        .error-msg {
+            color: #ff6b6b;
+            font-size: 0.9rem;
+            margin-top: 10px;
+            display: none;
+        }
+
+        /* Toast */
+        .toast {
+            visibility: hidden;
+            min-width: 280px;
+            background-color: var(--card-bg);
+            color: var(--text-color);
+            text-align: left;
+            border-left: 4px solid var(--success-color);
+            border-radius: 4px;
+            padding: 16px 20px;
+            position: fixed;
+            z-index: 2000;
+            right: -300px;
+            bottom: 30px;
+            font-size: 16px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.4);
+            transition: right 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .toast.show {
+            visibility: visible;
+            right: 30px;
+        }
+
+        /* Overlay for mobile */
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 5;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .sidebar-overlay.active {
+            display: block;
+            opacity: 1;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .hamburger {
+                display: block;
+            }
+
+            .header-right {
+                gap: 5px;
+            }
+            
+            .header-right .btn span {
+                display: none;
+            }
+            
+            .header-right .btn {
+                padding: 8px 10px;
+            }
+
+            #sidebar {
+                position: fixed;
+                left: -100%;
+                top: var(--header-height);
+                height: calc(100vh - var(--header-height));
+                z-index: 20;
+                width: 80%;
+                box-shadow: 4px 0 10px rgba(0,0,0,0.5);
+                transform: translateX(0);
+            }
+
+            #sidebar.active {
+                left: 0;
+            }
+            
+            .controls-area {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .sort-select {
+                width: 100%;
+            }
+
+            .prompt-grid {
+                grid-template-columns: 1fr;
+                gap: 15px;
+            }
+            
+            .modal-content {
+                width: 95%;
+                padding: 20px;
+            }
+            
+            .modal-footer {
+                flex-wrap: wrap;
+            }
+
+            .bulk-actions-bar {
+                bottom: 15px;
+                width: 95%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header>
+        <div class="header-left">
+            <button class="hamburger" id="hamburgerBtn" aria-label="メニューを開く">☰</button>
+            <div class="app-title">Prompt Vault</div>
+        </div>
+        <div class="header-right">
+            <button class="btn btn-icon" id="themeToggleBtn" title="モード切替">
+                <svg class="btn-svg" viewBox="0 0 24 24" id="themeIcon">
+                    <circle cx="12" cy="12" r="5"></circle>
+                    <line x1="12" y1="1" x2="12" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="23"></line>
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                    <line x1="1" y1="12" x2="3" y2="12"></line>
+                    <line x1="21" y1="12" x2="23" y2="12"></line>
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                </svg>
+            </button>
+            <!-- New Backup/Restore Buttons -->
+            <button class="btn btn-secondary" id="backupBtn" title="バックアップ">
+                <svg class="btn-svg" viewBox="0 0 24 24"><path d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM17 13l-5 5-5-5h3V9h4v4h3z"/></svg>
+                <span>保存</span>
+            </button>
+            <button class="btn btn-secondary" id="restoreBtn" title="復元">
+                <svg class="btn-svg" viewBox="0 0 24 24"><path d="M12 8V4l-7 7 7 7v-4c5.52 0 10-4.48 10-10 0-1.28-.24-2.5-.7-3.61l-1.57 1.57C19.91 7.55 20 8.26 20 9c0 4.42-3.58 8-8 8z"/></svg>
+                <span>復元</span>
+            </button>
+            
+            <button class="btn btn-secondary" id="importBtn" title="インポート">
+                <svg class="btn-svg" viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zm0-10h4v6h6v-6h4l-7-7-7 7z"/></svg>
+                <span>インポート</span>
+            </button>
+            <button class="btn btn-secondary" id="exportBtn" title="エクスポート">
+                <svg class="btn-svg" viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                <span>エクスポート</span>
+            </button>
+            <button class="btn btn-primary" id="newPromptBtn" title="新規作成 (Ctrl+N)">
+                <span>＋ 新規作成</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Sidebar -->
+        <div class="sidebar-overlay" id="sidebarOverlay"></div>
+        <aside id="sidebar">
+            <div class="sidebar-stats" id="sidebarStats">
+                <!-- Stats populated by JS -->
+            </div>
+            <div class="sidebar-header">カテゴリー</div>
+            <ul class="category-list" id="categoryList">
+                <!-- Javascript will populate this -->
+            </ul>
+            <div class="add-category-btn-area">
+                <button class="add-category-btn" id="addCategoryBtn">＋ カテゴリ追加</button>
+            </div>
+        </aside>
+
+        <!-- Main Area -->
+        <main id="main-area">
+            <!-- Search & Filter Controls -->
+            <div class="controls-area">
+                <div class="search-wrapper">
+                    <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="text" id="searchInput" class="search-input" placeholder="キーワードで検索...">
+                    <button class="search-clear" id="searchClear">×</button>
+                </div>
+                <select id="sortSelect" class="sort-select">
+                    <option value="updatedDesc">更新日が新しい順</option>
+                    <option value="updatedAsc">更新日が古い順</option>
+                    <option value="createdDesc">作成日が新しい順</option>
+                    <option value="createdAsc">作成日が古い順</option>
+                    <option value="titleAsc">タイトル昇順 (A-Z)</option>
+                    <option value="titleDesc">タイトル降順 (Z-A)</option>
+                </select>
+            </div>
+            
+            <div class="result-info">
+                <span id="resultCount"></span>
+                <span id="selectionHint" style="font-size: 0.75rem; display: none;">長押しで選択モード</span>
+            </div>
+
+            <div class="prompt-grid" id="promptGrid">
+                <!-- Javascript will populate this -->
+            </div>
+        </main>
+
+        <!-- Bulk Actions Bar -->
+        <div id="bulkActionsBar" class="bulk-actions-bar">
+            <span class="bulk-count" id="bulkCount">0件選択中</span>
+            <button class="btn btn-secondary" id="bulkCategoryBtn">カテゴリ変更</button>
+            <button class="btn btn-danger" id="bulkDeleteBtn">削除</button>
+            <button class="btn btn-icon" id="bulkCancelBtn" title="選択解除">✕</button>
+        </div>
+    </div>
+
+    <!-- Prompt Modal (Create/Edit) -->
+    <div id="promptModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title" id="promptModalTitle">プロンプト編集</div>
+                <button class="btn-icon" onclick="closeModal('promptModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="promptId">
+                
+                <div class="form-group">
+                    <label class="form-label">タイトル</label>
+                    <input type="text" id="promptTitle" class="form-input" placeholder="例: ブログ記事作成用">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">カテゴリ</label>
+                    <div class="category-checkbox-group" id="modalCategoryCheckboxes">
+                        <!-- Javascript will populate this -->
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">プロンプト本文</label>
+                    <textarea id="promptBody" class="form-textarea" placeholder="AIへの指示を入力..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">メモ</label>
+                    <textarea id="promptMemo" class="form-textarea" style="min-height: 60px;" placeholder="使用感やコツなど..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <div class="modal-footer-left">
+                    <button class="btn btn-danger" id="deletePromptBtn" style="display: none;">削除</button>
+                </div>
+                <button class="btn btn-secondary" id="copyPromptBtn">
+                    <span>コピー</span>
+                </button>
+                <button class="btn btn-icon" onclick="closeModal('promptModal')" style="font-size: 14px;">キャンセル</button>
+                <button class="btn btn-primary" id="savePromptBtn">保存 (Ctrl+S)</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Category Modal (Add/Edit) -->
+    <div id="categoryModal" class="modal">
+        <div class="modal-content" style="max-width: 400px;">
+            <div class="modal-header">
+                <div class="modal-title" id="categoryModalTitle">カテゴリ追加</div>
+                <button class="btn-icon" onclick="closeModal('categoryModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="categoryId">
+                <div class="form-group">
+                    <label class="form-label">カテゴリ名</label>
+                    <input type="text" id="categoryName" class="form-input" placeholder="例: 画像生成">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">カラー</label>
+                    <input type="color" id="categoryColor" class="form-input" style="height: 50px; cursor: pointer; padding: 5px;" value="#4ECDC4">
+                </div>
+            </div>
+            <div class="modal-footer">
+                 <div class="modal-footer-left">
+                    <button class="btn btn-danger" id="deleteCategoryBtn" style="display: none;">削除</button>
+                </div>
+                <button class="btn btn-icon" onclick="closeModal('categoryModal')" style="font-size: 14px;">キャンセル</button>
+                <button class="btn btn-primary" id="saveCategoryBtn">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk Category Change Modal -->
+    <div id="bulkCategoryModal" class="modal">
+        <div class="modal-content" style="max-width: 400px;">
+            <div class="modal-header">
+                <div class="modal-title">一括カテゴリ変更</div>
+                <button class="btn-icon" onclick="closeModal('bulkCategoryModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin-bottom: 15px; color: var(--text-muted);">選択したプロンプトに適用するカテゴリを選択してください（既存のカテゴリは上書きされます）。</p>
+                <div class="category-checkbox-group" id="bulkCategoryCheckboxes">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-icon" onclick="closeModal('bulkCategoryModal')">キャンセル</button>
+                <button class="btn btn-primary" id="executeBulkCategoryBtn">適用</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="exportModal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <div class="modal-title">データエクスポート</div>
+                <button class="btn-icon" onclick="closeModal('exportModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="radio-label">
+                        <input type="radio" name="exportType" value="all" checked onchange="toggleExportOptions()">
+                        すべてのデータをエクスポート
+                    </label>
+                    <label class="radio-label" style="margin-top: 10px;">
+                        <input type="radio" name="exportType" value="selected" onchange="toggleExportOptions()">
+                        選択したカテゴリのみエクスポート
+                    </label>
+                </div>
+                <div id="exportCategoryOptions" style="display: none; padding-left: 20px; border-left: 2px solid var(--border-color); margin-top: 10px;">
+                    <div class="form-label">対象カテゴリ</div>
+                    <div class="category-checkbox-group" id="exportCategoryCheckboxes">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-icon" onclick="closeModal('exportModal')">キャンセル</button>
+                <button class="btn btn-primary" id="executeExportBtn">エクスポート実行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import Modal -->
+    <div id="importModal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <div class="modal-title">データインポート</div>
+                <button class="btn-icon" onclick="closeModal('importModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div id="dropZone" class="drop-zone">
+                    ここにJSONファイルをドロップ<br>または クリックして選択
+                </div>
+                <input type="file" id="importFile" accept=".json" style="display: none;">
+                
+                <div id="importFileName" style="text-align: center; margin-bottom: 15px; color: var(--highlight-color); font-weight: bold;"></div>
+
+                <div class="form-group">
+                    <div class="form-label">インポート方式</div>
+                    <div class="radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="importType" value="merge" checked>
+                            既存データに追加（マージ）
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="importType" value="replace">
+                            既存データを置き換え（上書き）
+                        </label>
+                    </div>
+                </div>
+                <div id="importError" class="error-msg"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-icon" onclick="closeModal('importModal')">キャンセル</button>
+                <button class="btn btn-primary" id="executeImportBtn" disabled>インポート実行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Backup Modal -->
+    <div id="backupModal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <div class="modal-title">バックアップ (URL/Text)</div>
+                <button class="btn-icon" onclick="closeModal('backupModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 0.9em; color: var(--text-muted); margin-bottom: 15px;">
+                    localStorageが消える環境（サンドボックス等）のために、手動でデータを保存します。<br>
+                    以下のボタンでデータをクリップボードにコピーし、メモ帳などに保存してください。
+                </p>
+                <div class="form-group">
+                    <button class="btn btn-primary" id="copyBase64Btn" style="width: 100%; justify-content: center; padding: 15px;">
+                        <svg class="btn-svg" viewBox="0 0 24 24" style="margin-right: 8px;"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                        クリップボードにコピー (Base64)
+                    </button>
+                </div>
+                <div class="form-group" style="text-align: center;">
+                     <a id="urlSaveLink" href="#" style="color: var(--highlight-color); font-size: 0.9em; text-decoration: none;">※URLハッシュで保存（容量制限あり）</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Restore Modal -->
+    <div id="restoreModal" class="modal">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <div class="modal-title">データ復元</div>
+                <button class="btn-icon" onclick="closeModal('restoreModal')">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size: 0.9em; color: var(--text-muted); margin-bottom: 15px;">
+                    保存したバックアップテキスト（Base64）を貼り付けてください。<br>
+                    <span style="color: #ff6b6b;">※現在のデータはすべて上書きされます。</span>
+                </p>
+                <div class="form-group">
+                    <textarea id="restoreInput" class="form-textarea" placeholder="ここにバックアップテキストを貼り付け..." style="min-height: 150px; font-family: monospace; font-size: 0.8em;"></textarea>
+                </div>
+                <div id="restoreError" class="error-msg"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-icon" onclick="closeModal('restoreModal')">キャンセル</button>
+                <button class="btn btn-danger" id="executeRestoreBtn">復元実行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast">
+        <span style="font-size: 20px;">✓</span>
+        <span id="toastMessage">完了しました</span>
+    </div>
+
+    <script>
+        // ===== グローバル変数 =====
+        const STORAGE_KEY = 'promptVaultData';
+        const THEME_KEY = 'prompt_vault_theme';
+        let appData = null;
+        
+        let currentFilter = 'all'; 
+        let currentSearch = '';
+        let currentSort = 'updatedDesc';
+        let importFileContent = null;
+        
+        let selectedPromptIds = new Set();
+        let isSelectionMode = false;
+        let longPressTimer;
+
+        // ===== 保存関数 (修正版) =====
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+                console.log('SAVED to localStorage');
+            } catch (e) {
+                console.warn('localStorage save failed:', e);
+                // 必要であればここでUIに警告を出すことも可能
+            }
+        }
+
+        // ===== 初期サンプルデータ生成 =====
+        function createDefaultData() {
+            const cat1Id = crypto.randomUUID();
+            const cat2Id = crypto.randomUUID();
+            const cat3Id = crypto.randomUUID();
+            const now = new Date().toISOString();
+
+            return {
+                categories: [
+                    { id: cat1Id, name: "画像生成", color: "#FF6B6B" },
+                    { id: cat2Id, name: "文章作成", color: "#4ECDC4" },
+                    { id: cat3Id, name: "コーディング", color: "#FFE66D" }
+                ],
+                prompts: [
+                    { id: crypto.randomUUID(), title: "リアルな猫の画像", body: "超リアルな猫の写真...", categoryIds: [cat1Id], memo: "Stable Diffusion用", createdAt: now, updatedAt: now },
+                    { id: crypto.randomUUID(), title: "ブログ記事構成案", body: "以下のテーマでブログ記事...", categoryIds: [cat2Id], memo: "GPT-4向け", createdAt: now, updatedAt: now },
+                    { id: crypto.randomUUID(), title: "Python エラー処理", body: "Pythonでファイル読み込み...", categoryIds: [cat3Id], memo: "解説用", createdAt: now, updatedAt: now }
+                ]
+            };
+        }
+
+        // ===== 読み込み関数 (修正版) =====
+        function loadFromStorage() {
+            // Priority 1: URL Hash
+            if (window.location.hash && window.location.hash.startsWith('#data=')) {
+                try {
+                    const hashData = decodeURIComponent(window.location.hash.substring(6));
+                    appData = JSON.parse(hashData);
+                    console.log('LOADED from URL Hash');
+                    // Clear hash
+                    history.replaceState(null, document.title, window.location.pathname + window.location.search);
+                    saveToStorage(); // Sync to localStorage
+                    return;
+                } catch (e) {
+                    console.error('URL Hash parse error:', e);
+                }
+            }
+
+            // Priority 2: LocalStorage
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                try {
+                    appData = JSON.parse(raw);
+                    console.log('LOADED from localStorage:', appData.prompts.length, 'prompts');
+                } catch (e) {
+                    console.error('JSON parse error:', e);
+                    appData = createDefaultData();
+                    saveToStorage();
+                }
+            } else {
+                console.log('No existing data, creating defaults');
+                appData = createDefaultData();
+                saveToStorage();
+            }
+        }
+        
+        // ===== 初期化 =====
+        document.addEventListener('DOMContentLoaded', () => {
+            initTheme();
+            loadFromStorage();
+            renderApp();
+            setupEventListeners();
+            setupKeyboardShortcuts();
+        });
+
+        // --- Theme Handling ---
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            if (savedTheme === 'light') {
+                document.body.classList.add('light-mode');
+            }
+            updateThemeIcon();
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('light-mode');
+            const isLight = document.body.classList.contains('light-mode');
+            localStorage.setItem(THEME_KEY, isLight ? 'light' : 'dark');
+            updateThemeIcon();
+        }
+
+        function updateThemeIcon() {
+            const isLight = document.body.classList.contains('light-mode');
+            const icon = document.getElementById('themeIcon');
+            if (isLight) {
+                icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
+            } else {
+                icon.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
+            }
+        }
+
+        // --- Rendering ---
+        function renderApp() {
+            renderSidebar();
+            renderPrompts();
+            updateBulkActionBar();
+        }
+
+        function renderSidebar() {
+            const totalCount = appData.prompts.length;
+            const categoryCount = appData.categories.length;
+            document.getElementById('sidebarStats').innerHTML = `
+                <span>全 ${totalCount} 件</span>
+                <span>カテゴリ ${categoryCount} 種</span>
+            `;
+
+            const list = document.getElementById('categoryList');
+            list.innerHTML = '';
+
+            const allLi = document.createElement('li');
+            allLi.className = `category-item ${currentFilter === 'all' ? 'active' : ''}`;
+            allLi.innerHTML = `
+                <div class="category-content">
+                    <span class="color-dot" style="background-color: var(--text-color);"></span>
+                    <span>すべて</span>
+                </div>
+                <span class="category-count">${totalCount}</span>
+            `;
+            allLi.onclick = () => {
+                currentFilter = 'all';
+                renderApp();
+                if(window.innerWidth < 768) toggleSidebar();
+            };
+            list.appendChild(allLi);
+
+            appData.categories.forEach(cat => {
+                const li = document.createElement('li');
+                li.className = `category-item ${currentFilter === cat.id ? 'active' : ''}`;
+                const count = appData.prompts.filter(p => p.categoryIds.includes(cat.id)).length;
+
+                const contentDiv = document.createElement('div');
+                contentDiv.className = 'category-content';
+                contentDiv.innerHTML = `
+                    <span class="color-dot" style="background-color: ${cat.color};"></span>
+                    <span>${escapeHtml(cat.name)}</span>
+                `;
+                contentDiv.onclick = () => {
+                    currentFilter = cat.id;
+                    renderApp();
+                    if(window.innerWidth < 768) toggleSidebar();
+                };
+
+                const actionsDiv = document.createElement('div');
+                actionsDiv.className = 'category-actions';
+                actionsDiv.style.alignItems = "center";
+                
+                const countBadge = document.createElement('span');
+                countBadge.className = 'category-count';
+                countBadge.innerText = count;
+
+                const editBtn = document.createElement('button');
+                editBtn.className = 'btn-icon';
+                editBtn.innerHTML = '✎';
+                editBtn.style.fontSize = '14px';
+                editBtn.style.padding = '4px';
+                editBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    openCategoryModal(cat.id);
+                };
+
+                actionsDiv.appendChild(countBadge);
+                actionsDiv.appendChild(editBtn);
+
+                li.appendChild(contentDiv);
+                li.appendChild(actionsDiv);
+                list.appendChild(li);
+            });
+        }
+
+        function normalizeString(str) {
+            return str.replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(s) {
+                return String.fromCharCode(s.charCodeAt(0) - 0xFEE0);
+            }).toLowerCase();
+        }
+
+        function renderPrompts() {
+            const grid = document.getElementById('promptGrid');
+            const countEl = document.getElementById('resultCount');
+            const hintEl = document.getElementById('selectionHint');
+            
+            grid.innerHTML = '';
+
+            let filteredPrompts = [...appData.prompts];
+
+            if (currentFilter !== 'all') {
+                filteredPrompts = filteredPrompts.filter(p => p.categoryIds.includes(currentFilter));
+            }
+
+            if (currentSearch) {
+                const term = normalizeString(currentSearch);
+                filteredPrompts = filteredPrompts.filter(p => {
+                    return normalizeString(p.title).includes(term) || 
+                           normalizeString(p.body).includes(term) || 
+                           normalizeString(p.memo || '').includes(term);
+                });
+            }
+
+            filteredPrompts.sort((a, b) => {
+                switch (currentSort) {
+                    case 'updatedDesc': return new Date(b.updatedAt) - new Date(a.updatedAt);
+                    case 'updatedAsc': return new Date(a.updatedAt) - new Date(b.updatedAt);
+                    case 'createdDesc': return new Date(b.createdAt) - new Date(a.createdAt);
+                    case 'createdAsc': return new Date(a.createdAt) - new Date(b.createdAt);
+                    case 'titleAsc': return a.title.localeCompare(b.title, 'ja');
+                    case 'titleDesc': return b.title.localeCompare(a.title, 'ja');
+                    default: return 0;
+                }
+            });
+
+            if (currentSearch) {
+                countEl.innerText = `${filteredPrompts.length}件ヒット`;
+            } else {
+                countEl.innerText = `全${filteredPrompts.length}件`;
+            }
+
+            hintEl.style.display = filteredPrompts.length > 0 && !isSelectionMode ? 'block' : 'none';
+
+            if (filteredPrompts.length === 0) {
+                grid.innerHTML = `
+                    <div class="empty-state">
+                        <svg class="empty-icon" viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                            <line x1="8" y1="11" x2="14" y2="11"></line>
+                        </svg>
+                        <p>該当するプロンプトが見つかりません</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filteredPrompts.forEach((prompt, index) => {
+                const card = document.createElement('div');
+                card.className = `prompt-card ${isSelectionMode ? 'selection-mode' : ''} ${selectedPromptIds.has(prompt.id) ? 'selected' : ''}`;
+                card.style.animationDelay = `${index * 0.05}s`;
+                
+                const bgLeft = document.createElement('div');
+                bgLeft.className = 'swipe-bg-left';
+                bgLeft.innerText = '削除';
+                
+                const bgRight = document.createElement('div');
+                bgRight.className = 'swipe-bg-right';
+                bgRight.innerText = 'コピー';
+
+                const checkbox = document.createElement('div');
+                checkbox.className = 'card-checkbox';
+                checkbox.onclick = (e) => {
+                    e.stopPropagation();
+                    toggleSelection(prompt.id);
+                };
+
+                const inner = document.createElement('div');
+                inner.className = 'card-inner';
+
+                let badgesHtml = '';
+                prompt.categoryIds.forEach(catId => {
+                    const cat = appData.categories.find(c => c.id === catId);
+                    if (cat) {
+                        badgesHtml += `<span class="tag" style="border-color: ${cat.color}; color: ${cat.color};">${escapeHtml(cat.name)}</span>`;
+                    }
+                });
+
+                const dateStr = new Date(prompt.updatedAt).toLocaleString('ja-JP', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute:'2-digit' });
+                const previewText = prompt.body.length > 50 ? escapeHtml(prompt.body.substring(0, 50)) + '...' : escapeHtml(prompt.body);
+
+                inner.innerHTML = `
+                    <div class="card-header">
+                        <div class="card-title">${escapeHtml(prompt.title)}</div>
+                    </div>
+                    <div class="card-tags">${badgesHtml}</div>
+                    <div class="card-preview">${previewText}</div>
+                    <div class="card-footer">更新: ${dateStr}</div>
+                `;
+
+                card.onclick = () => {
+                    if (isSelectionMode) {
+                        toggleSelection(prompt.id);
+                    } else {
+                        openPromptModal(prompt.id);
+                    }
+                };
+
+                card.onmousedown = card.ontouchstart = (e) => {
+                    if (!isSelectionMode) {
+                        longPressTimer = setTimeout(() => {
+                            isSelectionMode = true;
+                            toggleSelection(prompt.id);
+                            renderApp(); 
+                            card.onclick = null;
+                            setTimeout(() => { 
+                                card.onclick = () => isSelectionMode ? toggleSelection(prompt.id) : openPromptModal(prompt.id); 
+                            }, 100);
+                        }, 600);
+                    }
+                };
+
+                card.onmouseup = card.onmouseleave = card.ontouchend = () => {
+                    clearTimeout(longPressTimer);
+                };
+
+                setupSwipe(card, inner, bgLeft, bgRight, prompt);
+
+                card.appendChild(bgLeft);
+                card.appendChild(bgRight);
+                card.appendChild(checkbox);
+                card.appendChild(inner);
+                grid.appendChild(card);
+            });
+        }
+
+        // --- Swipe Logic ---
+        function setupSwipe(card, inner, bgLeft, bgRight, prompt) {
+            let startX, currentX;
+            let isSwiping = false;
+
+            inner.addEventListener('touchstart', (e) => {
+                startX = e.touches[0].clientX;
+                isSwiping = true;
+                inner.style.transition = 'none'; 
+            }, { passive: true });
+
+            inner.addEventListener('touchmove', (e) => {
+                if (!isSwiping || isSelectionMode) return;
+                currentX = e.touches[0].clientX;
+                const diff = currentX - startX;
+
+                inner.style.transform = `translateX(${diff}px)`;
+
+                if (diff < 0) {
+                    bgLeft.style.opacity = Math.min(Math.abs(diff) / 100, 1);
+                    bgRight.style.opacity = 0;
+                } else {
+                    bgRight.style.opacity = Math.min(Math.abs(diff) / 100, 1);
+                    bgLeft.style.opacity = 0;
+                }
+            }, { passive: true });
+
+            inner.addEventListener('touchend', (e) => {
+                if (!isSwiping || isSelectionMode) return;
+                isSwiping = false;
+                inner.style.transition = 'transform 0.3s ease';
+
+                const diff = currentX - startX;
+                const threshold = 100;
+
+                if (diff < -threshold) { 
+                    if (confirm(`「${prompt.title}」を削除しますか？`)) {
+                        deletePromptById(prompt.id);
+                    }
+                    inner.style.transform = 'translateX(0)';
+                } else if (diff > threshold) { 
+                    navigator.clipboard.writeText(prompt.body).then(() => {
+                        showToast('コピーしました！');
+                    });
+                    inner.style.transform = 'translateX(0)';
+                } else {
+                    inner.style.transform = 'translateX(0)';
+                }
+                
+                setTimeout(() => {
+                    bgLeft.style.opacity = 0;
+                    bgRight.style.opacity = 0;
+                }, 300);
+            });
+        }
+
+        // --- Selection & Bulk Actions ---
+        function toggleSelection(id) {
+            if (selectedPromptIds.has(id)) {
+                selectedPromptIds.delete(id);
+            } else {
+                selectedPromptIds.add(id);
+            }
+
+            if (selectedPromptIds.size === 0) {
+                isSelectionMode = false;
+            } else {
+                isSelectionMode = true;
+            }
+            renderApp();
+        }
+
+        function cancelSelection() {
+            selectedPromptIds.clear();
+            isSelectionMode = false;
+            renderApp();
+        }
+
+        function updateBulkActionBar() {
+            const bar = document.getElementById('bulkActionsBar');
+            if (isSelectionMode && selectedPromptIds.size > 0) {
+                bar.classList.add('show');
+                document.getElementById('bulkCount').innerText = `${selectedPromptIds.size}件選択中`;
+            } else {
+                bar.classList.remove('show');
+            }
+        }
+
+        // --- Modals (Fixed) ---
+        function openModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.remove('closing');
+            modal.classList.add('show');
+            document.body.classList.add('modal-open');
+        }
+
+        function closeModal(modalId) {
+            const modal = document.getElementById(modalId);
+            modal.classList.add('closing');
+            
+            const cleanup = () => {
+                modal.classList.remove('show');
+                modal.classList.remove('closing');
+                document.body.classList.remove('modal-open');
+            };
+            
+            let done = false;
+            const onEnd = () => {
+                if (!done) {
+                    done = true;
+                    cleanup();
+                }
+            };
+            modal.addEventListener('animationend', onEnd, { once: true });
+            setTimeout(onEnd, 350); // Fallback
+        }
+
+        function renderCategoryCheckboxes(containerId, selectedIds = []) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            appData.categories.forEach(cat => {
+                const label = document.createElement('label');
+                label.className = 'checkbox-label';
+                const isChecked = selectedIds.includes(cat.id) ? 'checked' : '';
+                label.innerHTML = `
+                    <input type="checkbox" name="${containerId}_input" value="${cat.id}" ${isChecked}>
+                    <span style="color: ${cat.color}; font-weight: bold;">●</span>
+                    <span style="margin-left: 5px;">${escapeHtml(cat.name)}</span>
+                `;
+                container.appendChild(label);
+            });
+        }
+
+        // --- CRUD Logic (Optimized Flow) ---
+        function openPromptModal(promptId = null) {
+            if (promptId) {
+                const prompt = appData.prompts.find(p => p.id === promptId);
+                if (!prompt) return;
+                document.getElementById('promptModalTitle').innerText = 'プロンプト編集';
+                document.getElementById('promptId').value = prompt.id;
+                document.getElementById('promptTitle').value = prompt.title;
+                document.getElementById('promptBody').value = prompt.body;
+                document.getElementById('promptMemo').value = prompt.memo || '';
+                renderCategoryCheckboxes('modalCategoryCheckboxes', prompt.categoryIds);
+                document.getElementById('deletePromptBtn').style.display = 'block';
+                document.getElementById('copyPromptBtn').style.display = 'inline-flex';
+                
+                const copyBtn = document.getElementById('copyPromptBtn');
+                copyBtn.innerHTML = '<span>コピー</span>';
+                copyBtn.classList.remove('btn-success');
+            } else {
+                document.getElementById('promptModalTitle').innerText = '新規プロンプト作成';
+                document.getElementById('promptId').value = '';
+                document.getElementById('promptTitle').value = '';
+                document.getElementById('promptBody').value = '';
+                document.getElementById('promptMemo').value = '';
+                const initialSelection = (currentFilter !== 'all') ? [currentFilter] : [];
+                renderCategoryCheckboxes('modalCategoryCheckboxes', initialSelection);
+                document.getElementById('deletePromptBtn').style.display = 'none';
+                document.getElementById('copyPromptBtn').style.display = 'none';
+            }
+            openModal('promptModal');
+            setTimeout(() => document.getElementById('promptTitle').focus(), 100);
+        }
+
+        function savePrompt() {
+            const id = document.getElementById('promptId').value;
+            const title = document.getElementById('promptTitle').value.trim();
+            const body = document.getElementById('promptBody').value;
+            const memo = document.getElementById('promptMemo').value;
+            const checkboxes = document.querySelectorAll('input[name="modalCategoryCheckboxes_input"]:checked');
+            const categoryIds = Array.from(checkboxes).map(cb => cb.value);
+
+            if (!title) {
+                showToast('タイトルを入力してください');
+                return;
+            }
+
+            const now = new Date().toISOString();
+
+            if (id) {
+                const index = appData.prompts.findIndex(p => p.id === id);
+                if (index !== -1) {
+                    appData.prompts[index] = { ...appData.prompts[index], title, body, categoryIds, memo, updatedAt: now };
+                }
+            } else {
+                appData.prompts.push({
+                    id: crypto.randomUUID(), title, body, categoryIds, memo, createdAt: now, updatedAt: now
+                });
+            }
+
+            console.log('SAVE TRIGGER: prompt saved');
+            saveToStorage();
+            closeModal('promptModal');
+            showToast('保存しました');
+            setTimeout(() => renderApp(), 100);
+        }
+
+        function deletePrompt() {
+            const id = document.getElementById('promptId').value;
+            if (deletePromptById(id)) {
+                closeModal('promptModal');
+            }
+        }
+
+        function deletePromptById(id) {
+            if (!id) return false;
+            if (confirm('本当に削除しますか？')) {
+                appData.prompts = appData.prompts.filter(p => p.id !== id);
+                console.log('SAVE TRIGGER: prompt deleted');
+                saveToStorage();
+                showToast('削除しました');
+                setTimeout(() => renderApp(), 100);
+                return true;
+            }
+            return false;
+        }
+
+        // --- Category Logic ---
+        function openCategoryModal(categoryId = null) {
+            if (categoryId) {
+                const cat = appData.categories.find(c => c.id === categoryId);
+                document.getElementById('categoryModalTitle').innerText = 'カテゴリ編集';
+                document.getElementById('categoryId').value = cat.id;
+                document.getElementById('categoryName').value = cat.name;
+                document.getElementById('categoryColor').value = cat.color;
+                document.getElementById('deleteCategoryBtn').style.display = 'block';
+            } else {
+                document.getElementById('categoryModalTitle').innerText = 'カテゴリ追加';
+                document.getElementById('categoryId').value = '';
+                document.getElementById('categoryName').value = '';
+                document.getElementById('categoryColor').value = '#4ECDC4';
+                document.getElementById('deleteCategoryBtn').style.display = 'none';
+            }
+            openModal('categoryModal');
+        }
+
+        function saveCategory() {
+            const id = document.getElementById('categoryId').value;
+            const name = document.getElementById('categoryName').value.trim();
+            const color = document.getElementById('categoryColor').value;
+
+            if (!name) {
+                showToast('カテゴリ名を入力してください');
+                return;
+            }
+
+            if (id) {
+                const index = appData.categories.findIndex(c => c.id === id);
+                if (index !== -1) {
+                    appData.categories[index] = { id, name, color };
+                }
+            } else {
+                appData.categories.push({ id: crypto.randomUUID(), name, color });
+            }
+
+            console.log('SAVE TRIGGER: category saved');
+            saveToStorage();
+            closeModal('categoryModal');
+            setTimeout(() => renderApp(), 100);
+        }
+
+        function deleteCategory() {
+            const id = document.getElementById('categoryId').value;
+            if (!id) return;
+
+            if (confirm('カテゴリを削除しますか？')) {
+                appData.categories = appData.categories.filter(c => c.id !== id);
+                appData.prompts.forEach(p => {
+                    p.categoryIds = p.categoryIds.filter(cid => cid !== id);
+                });
+                if (currentFilter === id) currentFilter = 'all';
+                
+                console.log('SAVE TRIGGER: category deleted');
+                saveToStorage();
+                closeModal('categoryModal');
+                showToast('カテゴリを削除しました');
+                setTimeout(() => renderApp(), 100);
+            }
+        }
+
+        // --- Bulk Actions Logic ---
+        function openBulkCategoryModal() {
+            renderCategoryCheckboxes('bulkCategoryCheckboxes');
+            openModal('bulkCategoryModal');
+        }
+
+        function executeBulkCategory() {
+            const checkboxes = document.querySelectorAll('input[name="bulkCategoryCheckboxes_input"]:checked');
+            const newCategoryIds = Array.from(checkboxes).map(cb => cb.value);
+            
+            appData.prompts.forEach(p => {
+                if (selectedPromptIds.has(p.id)) {
+                    p.categoryIds = [...newCategoryIds]; 
+                    p.updatedAt = new Date().toISOString();
+                }
+            });
+            
+            console.log('SAVE TRIGGER: bulk category change');
+            saveToStorage();
+            cancelSelection();
+            closeModal('bulkCategoryModal');
+            showToast('カテゴリを一括変更しました');
+            setTimeout(() => renderApp(), 100);
+        }
+
+        function executeBulkDelete() {
+            if (confirm(`${selectedPromptIds.size}件のプロンプトを削除しますか？この操作は取り消せません。`)) {
+                appData.prompts = appData.prompts.filter(p => !selectedPromptIds.has(p.id));
+                console.log('SAVE TRIGGER: bulk delete');
+                saveToStorage();
+                cancelSelection();
+                showToast('一括削除しました');
+                setTimeout(() => renderApp(), 100);
+            }
+        }
+
+        // --- Export/Import Logic ---
+        function openExportModal() {
+            renderCategoryCheckboxes('exportCategoryCheckboxes');
+            toggleExportOptions();
+            openModal('exportModal');
+        }
+
+        function toggleExportOptions() {
+            const type = document.querySelector('input[name="exportType"]:checked').value;
+            document.getElementById('exportCategoryOptions').style.display = type === 'selected' ? 'block' : 'none';
+        }
+
+        function executeExport() {
+            const type = document.querySelector('input[name="exportType"]:checked').value;
+            let exportData = { categories: [], prompts: [] };
+
+            if (type === 'all') {
+                exportData = appData;
+            } else {
+                const checkboxes = document.querySelectorAll('input[name="exportCategoryCheckboxes_input"]:checked');
+                const selectedCatIds = Array.from(checkboxes).map(cb => cb.value);
+                if (selectedCatIds.length === 0) {
+                    alert('カテゴリを選択してください');
+                    return;
+                }
+                exportData.categories = appData.categories.filter(c => selectedCatIds.includes(c.id));
+                exportData.prompts = appData.prompts.filter(p => p.categoryIds.some(cid => selectedCatIds.includes(cid)));
+            }
+
+            const jsonStr = JSON.stringify(exportData, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const now = new Date();
+            const filename = `prompt_vault_${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}.json`;
+
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            closeModal('exportModal');
+            showToast('エクスポートしました');
+        }
+
+        function openImportModal() {
+            document.getElementById('importFile').value = '';
+            document.getElementById('importFileName').innerText = '';
+            document.getElementById('importError').style.display = 'none';
+            document.getElementById('executeImportBtn').disabled = true;
+            importFileContent = null;
+            openModal('importModal');
+        }
+
+        function handleFileSelect(file) {
+            if (!file) return;
+            document.getElementById('importFileName').innerText = file.name;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const json = JSON.parse(e.target.result);
+                    if (!Array.isArray(json.categories) || !Array.isArray(json.prompts)) throw new Error('形式エラー');
+                    importFileContent = json;
+                    document.getElementById('executeImportBtn').disabled = false;
+                } catch (err) {
+                    document.getElementById('importError').innerText = 'エラー: 不正なファイルです';
+                    document.getElementById('importError').style.display = 'block';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        function executeImport() {
+            if (!importFileContent) return;
+            const type = document.querySelector('input[name="importType"]:checked').value;
+
+            if (type === 'replace') {
+                if (!confirm('データを置き換えますか？')) return;
+                appData = importFileContent;
+            } else {
+                const catIdMap = {};
+                importFileContent.categories.forEach(cat => {
+                    const newId = crypto.randomUUID();
+                    catIdMap[cat.id] = newId;
+                    appData.categories.push({ id: newId, name: cat.name, color: cat.color });
+                });
+                importFileContent.prompts.forEach(p => {
+                    const newCatIds = p.categoryIds.map(cid => catIdMap[cid]).filter(id => id);
+                    appData.prompts.push({ ...p, id: crypto.randomUUID(), categoryIds: newCatIds });
+                });
+            }
+            console.log('SAVE TRIGGER: imported data');
+            saveToStorage();
+            closeModal('importModal');
+            showToast('インポートしました');
+            setTimeout(() => renderApp(), 100);
+        }
+
+        // --- Backup & Restore Logic ---
+        function openBackupModal() {
+            const urlLink = document.getElementById('urlSaveLink');
+            const dataStr = encodeURIComponent(JSON.stringify(appData));
+            // Limit hash URL logic if too long
+            if (dataStr.length < 5000) {
+                 urlLink.href = "#data=" + dataStr;
+                 urlLink.style.display = "inline";
+            } else {
+                 urlLink.style.display = "none";
+            }
+            openModal('backupModal');
+        }
+
+        function copyBase64() {
+            // Encode: Unicode -> UTF-8 -> Base64
+            const jsonStr = JSON.stringify(appData);
+            const base64Str = btoa(unescape(encodeURIComponent(jsonStr)));
+            navigator.clipboard.writeText(base64Str).then(() => {
+                showToast('クリップボードにコピーしました');
+                closeModal('backupModal');
+            });
+        }
+
+        function openRestoreModal() {
+            document.getElementById('restoreInput').value = '';
+            document.getElementById('restoreError').innerText = '';
+            openModal('restoreModal');
+        }
+
+        function executeRestore() {
+            const input = document.getElementById('restoreInput').value.trim();
+            if (!input) return;
+
+            try {
+                // Decode: Base64 -> UTF-8 -> Unicode
+                const jsonStr = decodeURIComponent(escape(atob(input)));
+                const data = JSON.parse(jsonStr);
+                
+                if (!Array.isArray(data.categories) || !Array.isArray(data.prompts)) {
+                    throw new Error('データ形式が正しくありません');
+                }
+
+                if (confirm('現在のデータをすべて削除し、このバックアップで上書きしますか？')) {
+                    appData = data;
+                    saveToStorage();
+                    closeModal('restoreModal');
+                    showToast('データを復元しました');
+                    setTimeout(() => renderApp(), 100);
+                }
+            } catch (e) {
+                document.getElementById('restoreError').innerText = 'エラー: ' + e.message;
+            }
+        }
+
+        // --- Helpers ---
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMessage').innerText = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('sidebarOverlay');
+            sidebar.classList.toggle('active');
+            overlay.classList.toggle('active');
+        }
+        
+        // --- Shortcuts & Events ---
+        function setupKeyboardShortcuts() {
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'n') {
+                    e.preventDefault();
+                    openPromptModal();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                    e.preventDefault();
+                    if (document.getElementById('promptModal').classList.contains('show')) {
+                        savePrompt();
+                    }
+                }
+                if (e.key === 'Escape') {
+                    const modals = document.querySelectorAll('.modal.show');
+                    modals.forEach(m => closeModal(m.id));
+                }
+            });
+        }
+
+        function setupEventListeners() {
+            document.getElementById('newPromptBtn').addEventListener('click', () => openPromptModal());
+            document.getElementById('themeToggleBtn').addEventListener('click', toggleTheme);
+            document.getElementById('exportBtn').addEventListener('click', openExportModal);
+            document.getElementById('importBtn').addEventListener('click', openImportModal);
+            document.getElementById('hamburgerBtn').addEventListener('click', toggleSidebar);
+            document.getElementById('sidebarOverlay').addEventListener('click', toggleSidebar);
+            
+            // Backup/Restore
+            document.getElementById('backupBtn').addEventListener('click', openBackupModal);
+            document.getElementById('restoreBtn').addEventListener('click', openRestoreModal);
+            document.getElementById('copyBase64Btn').addEventListener('click', copyBase64);
+            document.getElementById('executeRestoreBtn').addEventListener('click', executeRestore);
+
+            const searchInput = document.getElementById('searchInput');
+            searchInput.addEventListener('input', (e) => {
+                currentSearch = e.target.value;
+                document.getElementById('searchClear').style.display = currentSearch ? 'block' : 'none';
+                renderPrompts();
+            });
+            document.getElementById('searchClear').addEventListener('click', () => {
+                currentSearch = '';
+                searchInput.value = '';
+                document.getElementById('searchClear').style.display = 'none';
+                renderPrompts();
+                searchInput.focus();
+            });
+            document.getElementById('sortSelect').addEventListener('change', (e) => {
+                currentSort = e.target.value;
+                renderPrompts();
+            });
+
+            document.getElementById('addCategoryBtn').addEventListener('click', () => openCategoryModal());
+
+            document.getElementById('savePromptBtn').addEventListener('click', savePrompt);
+            document.getElementById('deletePromptBtn').addEventListener('click', deletePrompt);
+            document.getElementById('copyPromptBtn').addEventListener('click', () => {
+                const body = document.getElementById('promptBody').value;
+                if(body) {
+                    navigator.clipboard.writeText(body).then(() => {
+                        showToast('コピーしました！');
+                        const btn = document.getElementById('copyPromptBtn');
+                        const originalHtml = btn.innerHTML;
+                        btn.innerHTML = '<span>✓ コピー済み</span>';
+                        setTimeout(() => btn.innerHTML = originalHtml, 2000);
+                    });
+                }
+            });
+
+            document.getElementById('saveCategoryBtn').addEventListener('click', saveCategory);
+            document.getElementById('deleteCategoryBtn').addEventListener('click', deleteCategory);
+            
+            document.getElementById('bulkCancelBtn').addEventListener('click', cancelSelection);
+            document.getElementById('bulkDeleteBtn').addEventListener('click', executeBulkDelete);
+            document.getElementById('bulkCategoryBtn').addEventListener('click', openBulkCategoryModal);
+            document.getElementById('executeBulkCategoryBtn').addEventListener('click', executeBulkCategory);
+
+            document.getElementById('executeExportBtn').addEventListener('click', executeExport);
+            document.getElementById('executeImportBtn').addEventListener('click', executeImport);
+            
+            const dropZone = document.getElementById('dropZone');
+            const fileInput = document.getElementById('importFile');
+            dropZone.addEventListener('click', () => fileInput.click());
+            fileInput.addEventListener('change', (e) => handleFileSelect(e.target.files[0]));
+            dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+            dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('dragover');
+                if (e.dataTransfer.files.length) handleFileSelect(e.dataTransfer.files[0]);
+            });
+
+            window.onclick = function(event) {
+                if (event.target.classList.contains('modal')) closeModal(event.target.id);
+            }
+        }
+    </script>
+</body>
+</html>
